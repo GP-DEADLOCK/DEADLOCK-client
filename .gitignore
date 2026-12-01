@@ -73,3 +73,21 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+# HalliGalli C++ server
+!/Server/HalliGalliServer.sln
+/Server/**/x64/
+/Server/**/Win32/
+/Server/**/Debug/
+/Server/**/Release/
+/Server/**/*.obj
+/Server/**/*.exe
+/Server/**/*.dll
+/Server/**/*.lib
+/Server/**/*.exp
+/Server/**/*.ilk
+/Server/**/*.pch
+/Server/**/*.idb
+/Server/**/*.ipdb
+/Server/**/*.iobj
+/Server/**/*.tlog
+/Server/**/*.lastbuildstate
