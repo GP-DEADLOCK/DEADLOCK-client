@@ -140,6 +140,71 @@ def cargo(d, kind):
             line(d, [(192, 110), (64, 162)], bright, 10)
 
 
+def power_unit(d, state):
+    lamp = ("#f37177", "#ffcc72", "#90f2ae")[state]
+    line(d, [(2, 193), (27, 193), (43, 157)], "#252635", 18)
+    line(d, [(212, 158), (235, 195), (254, 195)], "#252635", 18)
+    line(d, [(2, 193), (27, 193), (43, 157)], "#cf9c61", 7)
+    line(d, [(212, 158), (235, 195), (254, 195)], "#79a6b0", 7)
+    box(d, (13, 45, 243, 211), 17, "#343a4c")
+    box(d, (21, 35, 235, 185), 15, "#65758a")
+    box(d, (40, 53, 131, 165), 10, "#1b2534")
+    d.polygon([(91, 65), (61, 113), (83, 113), (73, 151),
+               (114, 100), (91, 100)], fill=("#727c87", lamp, lamp)[state])
+    for y in (68, 91, 114):
+        line(d, [(153, y), (211, y)], "#323b4d", 9)
+    ellipse(d, (169, 132, 194, 157), lamp, width=4)
+    line(d, [(34, 190), (221, 190)], "#929baa", 5)
+
+
+def interior(d, kind):
+    if kind in ("writing_desk", "files", "cabinet"):
+        box(d, (19, 41, 237, 210), 16, "#414751")
+        if kind == "writing_desk":
+            box(d, (21, 42, 235, 155), 16, "#927e75")
+            box(d, (50, 66, 109, 117), 5, "#d0c8b5", width=4)
+            line(d, [(134, 113), (185, 74)], "#4b566c", 7)
+        else:
+            box(d, (31, 46, 225, 187), 12, "#788694" if kind == "files" else "#646f83")
+            if kind == "files":
+                for y in (71, 114, 157):
+                    line(d, [(41, y+12), (215, y+12)], "#465063", 5)
+                    box(d, (108, y-8, 147, y+2), 3, "#c3baa6", width=3)
+            else:
+                line(d, [(128, 53), (128, 177)], "#404a5d", 6)
+                for x in (109, 147):
+                    line(d, [(x, 104), (x, 127)], "#b4b9bc", 6)
+    elif kind == "chair":
+        box(d, (58, 32, 198, 91), 19, "#617184")
+        box(d, (61, 78, 195, 167), 20, "#8594a5")
+        line(d, [(87, 166), (75, 215)], "#516176", 15)
+        line(d, [(172, 166), (184, 215)], "#516176", 15)
+    elif kind == "cart":
+        box(d, (24, 52, 232, 184), 20, "#829ca4")
+        box(d, (39, 62, 219, 132), 12, "#c2d7d4")
+        for x, color in ((64, "#bc7685"), (119, "#6998a4"), (178, "#cfb47f")):
+            box(d, (x, 73, x+24, 112), 7, color, width=4)
+        for x in (45, 176):
+            ellipse(d, (x, 176, x+32, 208), "#364254")
+    elif kind == "wood":
+        box(d, (36, 48, 220, 204), 11, "#876747")
+        for y in (79, 119, 159):
+            line(d, [(43, y), (213, y)], "#634a39", 6)
+        line(d, [(52, 186), (202, 67)], "#b1895e", 15)
+    elif kind == "battery":
+        box(d, (29, 61, 227, 199), 15, "#55605e")
+        box(d, (49, 42, 83, 70), 6, "#bf7470")
+        box(d, (167, 42, 202, 70), 6, "#8fabb4")
+        for x in (68, 110, 152):
+            box(d, (x, 102, x+31, 158), 6, "#788b7a")
+    else:
+        box(d, (88, 38, 169, 83), 10, "#7e8a98")
+        box(d, (22, 67, 234, 185), 18, "#805c51")
+        line(d, [(30, 116), (226, 116)], "#533c3d", 8)
+        for x in (63, 164):
+            box(d, (x, 105, x+30, 135), 5, "#c3a777", width=4)
+
+
 def door(d, state):
     box(d, (14, 29, 241, 229), 19, "#28304a")
     box(d, (28, 64, 227, 206), 10, "#151e2c")
@@ -279,6 +344,13 @@ for i, kind in enumerate(("shadow", "spark", "blast", "fuse", "pipe", "light", "
     frame(i, lambda d, kind=kind: effect(d, kind))
 for i, kind in enumerate(("bed", "medicine", "controls"), 56):
     frame(i, lambda d, kind=kind: laboratory_fixture(d, kind))
+for i, kind in enumerate(("chair", "cart", "wood", "battery", "toolbox"), 59):
+    frame(i, lambda d, kind=kind: interior(d, kind))
+# Architecture is rendered by Unity. Reuse unused wall/floor frames for power states.
+for i in range(3):
+    frame(i, lambda d, state=i: power_unit(d, state))
+for i, kind in enumerate(("writing_desk", "files", "cabinet"), 3):
+    frame(i, lambda d, kind=kind: interior(d, kind))
 
 target = Path(__file__).resolve().parents[1] / "Assets" / "Resources" / "LabAtlas.png"
 target.parent.mkdir(parents=True, exist_ok=True)

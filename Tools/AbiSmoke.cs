@@ -21,9 +21,14 @@ static class AbiSmoke
             int furniture = 4 + 4 * Native.Width;
             int doorway = 7 + 10 * Native.Width;
             int exit = 24 + 35 * Native.Width;
+            int labBench = 3 + 2 * Native.Width;
+            int generator = 43 + 31 * Native.Width;
             Require(initial.tiles[furniture] == 2 && (initial.appearance[furniture] & 15) == 1 &&
                 initial.tiles[doorway] == 0 && (initial.appearance[doorway] & 256) != 0 &&
                 initial.tiles[exit] == 5 && initial.paths.Length == 4 * Native.Cells, "48 by 36 coordinates and appearance ABI");
+            Require(initial.tiles[labBench] == 11 && (initial.appearance[labBench] >> 12) == 1 &&
+                initial.tiles[generator] == 4 && initial.tiles[generator + 1] == 4 &&
+                (initial.appearance[generator + 1] & 0x200) != 0, "decoration and generator footprint ABI");
             var a = new Native.Input { x = -1, held = 1 };
             var b = new Native.Input { y = -1, held = 1 };
             Require(Native.SubmitPlayerInput(0, in a) == 1 && Native.SubmitPlayerInput(1, in b) == 1, "both inputs");

@@ -110,13 +110,6 @@ public sealed partial class DeadlockView
         Rule(new Rect(MapLeft, MapBottom, MapWidth, 2), Edge);
     }
 
-    static readonly (float x, float y, string name)[] Rooms =
-    {
-        (7.5f, 2.6f, "LABORATORY"), (23.5f, 2.6f, "RESEARCH"),
-        (39.5f, 2.6f, "INFIRMARY"), (8.5f, 25.55f, "STORAGE"),
-        (39.5f, 25.55f, "POWER")
-    };
-
     Vector2 MapPoint(float x, float y) => Project(World(x, y));
 
     Vector2 Project(Vector3 world)
@@ -129,12 +122,14 @@ public sealed partial class DeadlockView
     {
         Vector2 origin = new(MapLeft, MapTop);
         GUI.BeginGroup(new Rect(MapLeft, MapTop, MapWidth, MapHeight));
-        foreach (var room in Rooms)
+        for (int i = 0; i < Native.Cells; ++i)
         {
-            Vector2 point = MapPoint(room.x, room.y) - origin;
-            var sign = new Rect(point.x - 64, point.y - 9, 128, 18);
-            Box(sign, new Color(.07f, .11f, .16f, .86f), 5);
-            Label(sign, room.name, center, Paper);
+            if (snapshot.tiles[i] != 5) continue;
+            Vector2 point = MapPoint(i % Native.Width + .5f, i / Native.Width - 1.05f) - origin;
+            var sign = new Rect(point.x - 27, point.y - 9, 54, 18);
+            Box(sign, MapBackground, 4);
+            Label(sign, "EXIT", center, sawOpen ? Mint : ClosedExit);
+            break;
         }
         if (debug)
         {

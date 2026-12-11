@@ -7,9 +7,11 @@ public sealed partial class DeadlockView
     const float MapLeft = 16, MapTop = 64, MapWidth = LayoutWidth - 2 * MapLeft;
     const float MapHeight = 557;
     const int FrameSize = 256, Pitch = 264;
-    readonly Sprite[] artwork = new Sprite[59];
+    readonly Sprite[] artwork = new Sprite[64];
+    static readonly Color MapBackground = new Color32(25, 25, 25, 255);
+    static readonly Color ClosedExit = new Color32(255, 116, 126, 255);
     readonly SpriteRenderer[] fixtures = new SpriteRenderer[Native.Cells];
-    readonly SpriteRenderer[] glints = new SpriteRenderer[Native.Cells];
+    readonly SpriteRenderer[,] glints = new SpriteRenderer[Native.Cells, 3];
     SpriteRenderer architecture;
     Texture2D architectureTexture;
     Sprite architectureSprite;
@@ -18,6 +20,7 @@ public sealed partial class DeadlockView
     readonly Vector2[] renderedPosition = new Vector2[6];
     readonly int[] zombieFace = new int[4];
     readonly int[] furnitureArt = { 7, 7, 8, 9, 57, 56, 13, 15, 58 };
+    readonly int[] decorationArt = { -1, 9, 59, 8, 57, 5, 7, 3, 4, 56, 60, 58, 15, 61, 62, 52, 63 };
     readonly SpriteRenderer[] bodies = new SpriteRenderer[6], shadows = new SpriteRenderer[6];
     readonly SpriteRenderer[] effects = new SpriteRenderer[6];
     readonly SpriteRenderer[] weapons = new SpriteRenderer[2];
@@ -57,7 +60,7 @@ public sealed partial class DeadlockView
         }
         mapCamera.orthographic = true;
         mapCamera.clearFlags = CameraClearFlags.SolidColor;
-        mapCamera.backgroundColor = Ink;
+        mapCamera.backgroundColor = MapBackground;
         var shader = Shader.Find("Sprites/Default");
         if (shader != null) worldMaterial = new Material(shader);
         lab = new GameObject("Laboratory Art");
@@ -137,8 +140,9 @@ public sealed partial class DeadlockView
         const int resolution = 32;
         int width = Native.Width * resolution, height = Native.Height * resolution;
         var colors = new Color32[width * height];
-        Color[] floors = { new(.25f,.32f,.37f), new(.22f,.40f,.42f), new(.31f,.34f,.48f),
-            new(.36f,.46f,.44f), new(.42f,.35f,.32f), new(.29f,.41f,.34f) };
+        Color32 floor = new(48, 48, 48, 255), alternate = new(53, 53, 53, 255),
+            grout = new(41, 41, 41, 255), face = new(80, 80, 80, 255),
+            outline = new(34, 34, 34, 255), outside = MapBackground;
         bool Wall(int x, int y) => x < 0 || x >= Native.Width || y < 0 || y >= Native.Height ||
             snapshot.tiles[y * Native.Width + x] == 1;
         for (int y = 0; y < Native.Height; ++y)
@@ -148,29 +152,22 @@ public sealed partial class DeadlockView
             bool wall = Wall(x, y);
             bool left = !Wall(x - 1, y), right = !Wall(x + 1, y);
             bool top = !Wall(x, y - 1), bottom = !Wall(x, y + 1);
-            Color baseColor = floors[snapshot.appearance[i] & 15];
             for (int py = 0; py < resolution; ++py)
             for (int px = 0; px < resolution; ++px)
             {
-                float wx = x + px / (float)resolution, wy = y + py / (float)resolution;
-                Color color;
+                Color32 color;
                 if (wall)
                 {
                     int edge = Mathf.Min(left ? px : resolution, right ? resolution - 1 - px : resolution);
                     edge = Mathf.Min(edge, Mathf.Min(top ? py : resolution, bottom ? resolution - 1 - py : resolution));
-                    color = Color.Lerp(new Color(.12f,.17f,.22f), new Color(.22f,.29f,.35f),
-                        .5f + .5f * Mathf.Sin(wx * .21f + wy * .38f));
-                    if (edge < 3) color = new Color(.07f,.10f,.14f);
-                    else if (edge < 8) color = new Color(.44f,.54f,.59f);
-                    else if (bottom && py >= 16) color = new Color(.28f,.37f,.43f);
+                    bool border = x < 2 || x >= Native.Width - 2 || y < 2 || y == Native.Height - 1;
+                    color = edge < 4 ? outline : border && edge == resolution ? outside : face;
                 }
                 else
                 {
-                    float light = .92f + .11f * Mathf.Sin(wx * .39f + wy * .27f);
-                    color = baseColor * light;
-                    color.a = 1;
-                    if (snapshot.appearance[i] >= 256 && py > 21 && py < 25 && ((px + py) / 6) % 2 == 0)
-                        color = Color.Lerp(color, Gold, .34f);
+                    int stagger = (y / 2) % 2;
+                    color = (x + stagger) % 2 == 0 && px < 2 || y % 2 == 0 && py < 2
+                        ? grout : ((x + stagger) / 2 + y / 2) % 3 == 0 ? alternate : floor;
                 }
                 colors[(height - 1 - y * resolution - py) * width + x * resolution + px] = color;
             }
@@ -196,35 +193,51 @@ public sealed partial class DeadlockView
         {
             int x = i % Native.Width, y = i / Native.Width, tile = snapshot.tiles[i];
             int appearance = snapshot.appearance[i];
-            int prop = tile switch
+            int decoration = appearance >> 12;
+            bool generator = tile == 4 && (appearance & 0x200) == 0;
+            bool wideGenerator = generator && i + 1 < Native.Cells && (snapshot.appearance[i + 1] & 0x200) != 0;
+            bool running = generator && snapshot.phase == 3;
+            int prop = decoration > 0 && decoration < decorationArt.Length ? decorationArt[decoration] : tile switch
             {
                 2 or 3 => furnitureArt[(appearance >> 4) & 15],
-                4 => 10,
+                4 when generator => wideGenerator ? sawOpen ? 2 : running ? 1 : 0 : 10,
                 5 => sawOpen ? 17 + Mathf.Clamp((int)((now - openedAt) * 9), 0, 2) : 16,
                 6 => 11, 7 => 12, 8 => 13, 9 => 14, 10 => 15, _ => -1
             };
             if (prop >= 0)
             {
                 var art = fixtures[i] ??= AddSprite($"Fixture {x},{y}", 20 + y * 12);
-                Art(art, prop, World(x + .5f, y + .38f), tile is 2 or 3 or 4 ? 1.55f : 1.20f,
-                    tile == 3 ? new Color(.64f, .67f, .73f) : Color.white);
-                if (tile == 4 && snapshot.phase == 3)
-                    art.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(now * 37) * 3);
-                else art.transform.localRotation = Quaternion.identity;
+                Color tint = tile == 3 ? new Color(.76f, .76f, .76f) :
+                    decoration > 0 ? new Color(.82f, .84f, .86f) : Color.white;
+                Art(art, prop, World(x + (wideGenerator ? 1 : .5f), y + .43f),
+                    tile == 5 ? 1.70f : generator ? 1.55f : tile is 2 or 3 ? 1.15f : 1.04f, tint);
+                if (wideGenerator)
+                {
+                    art.transform.localScale = new Vector3(2.05f, 1.80f, 1);
+                    art.transform.localPosition += Vector3.up * (.19f + (running ? Mathf.Sin(now * 26) * .028f : 0));
+                }
             }
             else if (fixtures[i] != null) fixtures[i].enabled = false;
 
-            bool powered = tile == 4 && (snapshot.phase == 3 || sawOpen);
-            if (tile == 2 || powered)
+            for (int star = 0; star < 3; ++star)
             {
-                var sparkle = glints[i] ??= AddSprite($"Fixture light {x},{y}", 500);
-                float pulse = .5f + Mathf.Sin(now * 6 + i * .71f) * .5f;
-                Color tint = powered && sawOpen ? Mint : Color.white;
-                tint.a = .52f + pulse * .48f;
-                Art(sparkle, 49, World(x + .69f, y + .19f), .25f + pulse * .23f, tint);
-                sparkle.transform.localRotation = Quaternion.Euler(0, 0, now * 48 + i * 43);
+                if (tile == 2)
+                {
+                    var sparkle = glints[i, star] ??= AddSprite($"Search star {x},{y}/{star}", 30 + y * 12);
+                    float pulse = .5f + Mathf.Sin((now + star * .20f) * Mathf.PI * 2 + i * .71f) * .5f;
+                    Vector3 position = World(x + .22f + star * .29f, y - (star == 1 ? .37f : .13f));
+                    Art(sparkle, 49, position, (star == 1 ? .37f : .20f) + pulse * .15f,
+                        new Color(1, .87f, .54f, .48f + pulse * .52f));
+                }
+                else if (running && star == 0)
+                {
+                    var lamp = glints[i, 0] ??= AddSprite($"Generator lamp {x},{y}", 30 + y * 12);
+                    float pulse = .5f + Mathf.Sin(now * 9) * .5f;
+                    Art(lamp, 53, fixtures[i].transform.localPosition + new Vector3(.43f, -.12f),
+                        .23f, new Color(1, .68f, .25f, pulse));
+                }
+                else if (glints[i, star] != null) glints[i, star].enabled = false;
             }
-            else if (glints[i] != null) glints[i].enabled = false;
 
         }
     }
@@ -306,6 +319,11 @@ public sealed partial class DeadlockView
 
     void AnimateEvent(Native.Event e)
     {
+        if (e.kind == 3 && !sawOpen)
+        {
+            sawOpen = true;
+            openedAt = Time.unscaledTime;
+        }
         if (e.kind == 4 && e.actor >= 0 && e.actor < 2) fireUntil[e.actor] = Time.unscaledTime + .15f;
         if (e.kind == 1 || e.kind == 2 || e.kind == 3 || e.kind == 6 || e.kind == 7 || e.kind == 8 || e.kind == 9 || e.kind == 11)
         {
