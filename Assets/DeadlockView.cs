@@ -59,12 +59,12 @@ public sealed partial class DeadlockView : MonoBehaviour
         ResetArt();
         try
         {
-            if (SnapshotBytes != 8644 || Marshal.SizeOf<Native.Input>() != 16 || Marshal.SizeOf<Native.Event>() != 12)
+            if (SnapshotBytes != Native.SnapshotSize || Marshal.SizeOf<Native.Input>() != 16 || Marshal.SizeOf<Native.Event>() != 12)
                 throw new InvalidOperationException("Native ABI structure size mismatch.");
             uint seed = fixedSeed < 0 ? unchecked((uint)Environment.TickCount) : (uint)fixedSeed;
             if (Native.InitializeGame(IntPtr.Zero, 0) != 1 || Native.StartGame(seed) != 1 ||
                 Native.GetGameSnapshot(out snapshot, SnapshotBytes) != 1)
-                throw new InvalidOperationException("The native game could not start.");
+                throw new InvalidOperationException("The native game could not start. Use the DLL built for the 48 x 36 map.");
             active = true;
             RefreshArt();
         }

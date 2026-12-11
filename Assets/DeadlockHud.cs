@@ -99,7 +99,7 @@ public sealed partial class DeadlockView
         Label(new Rect(32, 8, 216, 48), "DEADLOCK", title, Paper);
         int remaining = Mathf.CeilToInt(snapshot.remaining);
         Label(new Rect(249, 8, 104, 48), $"{remaining / 60:00}:{remaining % 60:00}", title, remaining < 30 ? Danger : Gold);
-        Label(new Rect(367, 8, 100, 48), $"Fuses {snapshot.fuses}/{snapshot.required}", caption, Paper);
+        Label(new Rect(367, 8, 100, 48), $"FUSE {snapshot.fuses}/{snapshot.required}", caption, Paper);
         for (int i = 0; i < Mathf.Min(snapshot.required, 6); ++i)
             Icon(51, new Rect(463 + i * 31, 13, 34, 34), i < snapshot.fuses ? Color.white : new Color(.42f, .48f, .57f, .58f));
         string stage = snapshot.phase switch { 1 => "SEARCH THE LAB", 2 => "ASSEMBLE AT GENERATOR",
@@ -129,11 +129,11 @@ public sealed partial class DeadlockView
                         Box(new Rect(waypoint.x - 3, waypoint.y - 3, 6, 6), new Color(marker.r, marker.g, marker.b, .7f), 3);
                     }
                 Box(new Rect(point.x - 12, point.y + 10, 24, 5), marker, 3);
-                Gauge(new Rect(point.x - 14, point.y - 40, 28, 5), actor.hp / Mathf.Max(1, maxZombieHp[i - 2]), Mint);
+                Gauge(new Rect(point.x - 11, point.y - 26, 22, 4), actor.hp / Mathf.Max(1, maxZombieHp[i - 2]), Mint);
             }
             else
             {
-                var tag = new Rect(point.x - 15, point.y - 45, 30, 21);
+                var tag = new Rect(point.x - 14, point.y - 31, 28, 18);
                 Box(tag, Ink, 6);
                 Label(tag, $"P{i + 1}", center, marker);
                 if (NearbyFurniture(actor))

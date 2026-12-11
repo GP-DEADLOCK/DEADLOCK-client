@@ -4,10 +4,10 @@ using UnityEngine.Tilemaps;
 
 public sealed partial class DeadlockView
 {
-    const float LayoutWidth = 1280, LayoutHeight = 750, CellSize = 48, RowRatio = .72f;
+    const float LayoutWidth = 1280, LayoutHeight = 750, CellSize = 26, RowRatio = .59f;
     const float MapLeft = 16, MapTop = 64, MapWidth = Native.Width * CellSize;
     const float MapHeight = Native.Height * CellSize * RowRatio;
-    readonly Sprite[] artwork = new Sprite[56];
+    readonly Sprite[] artwork = new Sprite[59];
     readonly Tile[] ground = new Tile[7];
     readonly SpriteRenderer[] fixtures = new SpriteRenderer[Native.Cells];
     readonly SpriteRenderer[] glints = new SpriteRenderer[Native.Cells];
@@ -15,6 +15,7 @@ public sealed partial class DeadlockView
     readonly Vector2[] formerPosition = new Vector2[6];
     readonly float[] gait = new float[6], fireUntil = new float[2], maxZombieHp = new float[4];
     readonly int[] zombieFace = new int[4], drawnGround = new int[Native.Cells];
+    readonly int[] furnitureArt = { 7, 7, 8, 9, 57, 56, 13, 15, 58 };
     readonly SpriteRenderer[] bodies = new SpriteRenderer[6], shadows = new SpriteRenderer[6];
     readonly SpriteRenderer[] effects = new SpriteRenderer[6];
     readonly SpriteRenderer[] weapons = new SpriteRenderer[2];
@@ -140,7 +141,8 @@ public sealed partial class DeadlockView
         for (int i = 0; i < Native.Cells; ++i)
         {
             int x = i % Native.Width, y = i / Native.Width, tile = snapshot.tiles[i];
-            int floor = tile == 1 ? 6 : y >= 6 || x == 0 ? 0 : Mathf.Clamp((x - 1) / 5 + 1, 1, 5);
+            int appearance = snapshot.appearance[i];
+            int floor = tile == 1 ? 6 : appearance & 15;
             if (drawnGround[i] != floor)
             {
                 floorPlan.SetTile(new Vector3Int(x, -y - 1, 0), ground[floor]);
@@ -148,15 +150,15 @@ public sealed partial class DeadlockView
             }
             int prop = tile switch
             {
-                2 or 3 => y == 1 ? 7 : y == 2 ? 8 : 9,
+                2 or 3 => furnitureArt[(appearance >> 4) & 15],
                 4 => 10,
                 5 => sawOpen ? 17 + Mathf.Clamp((int)((now - openedAt) * 9), 0, 2) : 16,
-                6 => 11, 7 => 12, 8 => 13, 9 => 14, _ => -1
+                6 => 11, 7 => 12, 8 => 13, 9 => 14, 10 => 15, _ => -1
             };
             if (prop >= 0)
             {
                 var art = fixtures[i] ??= AddSprite($"Fixture {x},{y}", 20 + y * 12);
-                Art(art, prop, World(x + .5f, y + .45f), .91f,
+                Art(art, prop, World(x + .5f, y + .38f), 1.02f,
                     tile == 3 ? new Color(.64f, .67f, .73f) : Color.white);
                 if (tile == 4 && snapshot.phase == 3)
                     art.transform.localRotation = Quaternion.Euler(0, 0, Mathf.Sin(now * 37) * 3);
@@ -176,13 +178,12 @@ public sealed partial class DeadlockView
             }
             else if (glints[i] != null) glints[i].enabled = false;
 
-            int decal = tile == 1 && y == 0 && x % 5 == 3 ? 53 :
-                tile == 1 && (x == 0 || x == Native.Width - 1) && y % 4 == 2 ? 52 :
-                tile == 0 && y == 14 && (x == 12 || x == 13 || x == 14 || x == 24) ? 54 :
-                tile == 0 && y == 14 && (x == 4 || x == 20) ? 15 : -1;
+            int decal = tile == 0 && (appearance & 256) != 0 ? 54 :
+                tile == 1 && ((y == 10 && x % 5 == 3) || (y == 20 && x > 7 && x < 40 && x % 8 == 0)) ? 53 :
+                tile == 1 && ((x == 7 || x == 40) && y >= 15 && y <= 20 && y % 3 == 0) ? 52 : -1;
             if (decal >= 0)
                 Art(decals[i] ??= AddSprite($"Decoration {x},{y}", -180), decal,
-                    World(x + .5f, y + .5f), .93f, new Color(.78f, .84f, .91f, .87f));
+                    World(x + .5f, y + (decal == 54 ? .13f : .5f)), .86f, new Color(.78f, .84f, .91f, .87f));
             else if (decals[i] != null) decals[i].enabled = false;
         }
     }
@@ -231,7 +232,7 @@ public sealed partial class DeadlockView
             Art(shadows[i], 48, feet + Vector3.down * .19f, .77f, Color.white);
             Vector3 center = feet + Vector3.up * (.19f + (moving ? Mathf.Abs(Mathf.Sin(gait[i] * 9)) * .06f : 0))
                 + new Vector3(-a.fx * recoil, a.fy * recoil, 0);
-            Art(bodies[i], frame, center, isPlayer ? 1.02f : .94f, tint);
+            Art(bodies[i], frame, center, isPlayer ? 1.14f : 1.04f, tint);
             bodies[i].sortingOrder = 20 + Mathf.RoundToInt(a.y * 12);
             bodies[i].flipX = !isPlayer && zombieFace[i - 2] != 0;
             bodies[i].transform.localRotation = Quaternion.Euler(0, 0, stun ? -16 : lunge);

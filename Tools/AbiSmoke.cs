@@ -13,10 +13,17 @@ static class AbiSmoke
         try
         {
             int bytes = Marshal.SizeOf<Native.Snapshot>();
-            Require(bytes == 8644 && Marshal.SizeOf<Native.Input>() == 16 &&
+            Require(bytes == Native.SnapshotSize && Marshal.SizeOf<Native.Input>() == 16 &&
                 Marshal.SizeOf<Native.Actor>() == 44 && Marshal.SizeOf<Native.Event>() == 12, "ABI sizes");
             Require(Native.InitializeGame(IntPtr.Zero, 0) == 1 && Native.StartGame(42) == 1, "start");
             Require(Native.GetGameSnapshot(out var initial, bytes) == 1 && initial.workers == 6, "workers");
+            Require(Native.GetGameSnapshot(out _, 8644) == 0, "old snapshot size rejected");
+            int furniture = 4 + 4 * Native.Width;
+            int doorway = 7 + 10 * Native.Width;
+            int exit = 24 + 35 * Native.Width;
+            Require(initial.tiles[furniture] == 2 && (initial.appearance[furniture] & 15) == 1 &&
+                initial.tiles[doorway] == 0 && (initial.appearance[doorway] & 256) != 0 &&
+                initial.tiles[exit] == 5 && initial.paths.Length == 4 * Native.Cells, "48 by 36 coordinates and appearance ABI");
             var a = new Native.Input { x = -1, held = 1 };
             var b = new Native.Input { y = -1, held = 1 };
             Require(Native.SubmitPlayerInput(0, in a) == 1 && Native.SubmitPlayerInput(1, in b) == 1, "both inputs");

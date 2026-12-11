@@ -112,6 +112,28 @@ def door(d, state):
     line(d, [(42, 213), (213, 213)], light, 6)
 
 
+def laboratory_fixture(d, kind):
+    if kind == "bed":
+        box(d, (21, 37, 235, 217), 27, "#52647b")
+        box(d, (35, 48, 222, 191), 21, "#c0e5df")
+        box(d, (44, 59, 113, 176), 18, "#f0e8e3")
+        box(d, (119, 49, 218, 187), 15, "#62a5a8")
+        line(d, [(165, 90), (165, 142)], "#dafff0", 10)
+        line(d, [(139, 116), (191, 116)], "#dafff0", 10)
+    else:
+        shell = "#775e72" if kind == "medicine" else "#4c6077"
+        box(d, (23, 33, 233, 218), 23, shell)
+        box(d, (36, 48, 222, 99), 12, "#8196a6")
+        box(d, (46, 113, 211, 187), 10, "#252c46")
+        if kind == "medicine":
+            line(d, [(128, 126), (128, 172)], "#ffd0cb", 12)
+            line(d, [(103, 149), (153, 149)], "#ffd0cb", 12)
+        else:
+            for x, color in ((65, "#b3e8c8"), (102, "#ffd584"), (138, "#de9d97")):
+                ellipse(d, (x, 132, x+24, 156), color, width=4)
+            line(d, [(55, 171), (190, 171)], "#718db2", 6)
+
+
 def suit(d, player, facing, stride):
     palette = [("#62c9ee", "#3293c3", "#bff9ff"), ("#ffa356", "#c8663e", "#ffe3aa")]
     main, shade, shine = palette[player]
@@ -203,6 +225,8 @@ for i in range(3):
 frame(47, lambda d: zombie(d, 0, 1))
 for i, kind in enumerate(("shadow", "spark", "blast", "fuse", "pipe", "light", "stripe", "gun"), 48):
     frame(i, lambda d, kind=kind: effect(d, kind))
+for i, kind in enumerate(("bed", "medicine", "controls"), 56):
+    frame(i, lambda d, kind=kind: laboratory_fixture(d, kind))
 
 target = Path(__file__).resolve().parents[1] / "Assets" / "Resources" / "LabAtlas.png"
 target.parent.mkdir(parents=True, exist_ok=True)
