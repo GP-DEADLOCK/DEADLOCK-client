@@ -22,13 +22,14 @@ Windows x64 DLL은 `Assets/Plugins/x86_64/Deadlock.dll`에 연결되어 있다. 
 
 ## 아키텍처와 검증
 
-Universal Render Pipeline의 2D Renderer 설정과 공동 화면 씬을 사용한다. Unity 메인 스레드에서 네이티브 스냅샷에 맞춰 연구소 Tilemap을 생성하고 갱신한다. 물리 키 입력, 게임 스냅샷·이벤트 조회, IMGUI HUD 및 사운드도 메인 스레드에서 처리한다. 네이티브 DLL이 게임 규칙을 보유한다. 2개 이동 워커와 4개 A* 워커는 지속 실행되며 Mutex, Binary/Counting Semaphore 및 Atomic을 사용한다. A*는 4방향 이동과 Manhattan 휴리스틱을 사용한다. 실험 방법과 실제 CSV는 서버 저장소에 있다.
+Universal Render Pipeline의 2D Renderer 설정과 공동 화면 씬을 사용한다. Unity 메인 스레드에서 네이티브 스냅샷에 맞춰 금속 바닥과 벽 Tilemap을 갱신하고, 캐릭터와 가구·장비는 독립적인 SpriteRenderer로 표시한다. 이동량과 바라보는 방향, AI 상태, 네이티브 이벤트에서 걷기·발사·피격·기절·문 개방 애니메이션을 구동한다. 장식 레이어는 충돌체를 생성하지 않는다. 물리 키 입력, 해상도에 맞춰 스케일하는 IMGUI HUD 및 사운드도 메인 스레드에서 처리한다. 네이티브 DLL이 게임 규칙을 보유한다. 2개 이동 워커와 4개 A* 워커는 지속 실행되며 Mutex, Binary/Counting Semaphore 및 Atomic을 사용한다. A*는 4방향 이동과 Manhattan 휴리스틱을 사용한다. 실험 방법과 실제 CSV는 서버 저장소에 있다.
+
+카툰 그래픽은 프로젝트용으로 그린 투명 PNG 아틀라스다. 수정하려면 Pillow를 설치하고 `python Tools/make_lab_art.py`를 실행한다. Unity가 `Assets/Resources/LabAtlas.png`를 가져오면 런타임 렌더러와 HUD에서 자동 사용한다.
 
 Unity 설치본의 Roslyn과 엔진 참조 어셈블리로 C# 런타임/에디터 코드를 컴파일했다. .NET 8에서 `Tools/AbiSmoke.cs`를 `Assets/Native.cs`와 함께 실행하여 DLL 구조체 크기, 워커 6개, 두 입력의 좌표 변화, 이벤트와 종료를 확인했다. 실제 Unity Editor 배치 실행은 라이선스 오류 198로 중단됐다. 따라서 Play Mode, Windows Player 빌드, 실물 키보드 동시 입력은 검증이 필요하다.
 
 ## 이슈 상태와 한계
 
 - 구현 완료, Unity 검증 필요 #2, #4–#8, #10–#18
-- 부분 구현 #9, #20. 맵은 런타임 Tilemap, HUD는 IMGUI를 사용하고 그래픽은 임시 도형이다.
+- 구현 완료, Unity 검증 필요 #9, #20. 원본 스프라이트, Tilemap 및 스타일을 적용한 IMGUI 화면을 사용한다.
 - 미구현 또는 미검증 #3, #19. 전용 그래픽 규격 문서와 실제 공동 화면 플레이 검증이 남아 있다.
-

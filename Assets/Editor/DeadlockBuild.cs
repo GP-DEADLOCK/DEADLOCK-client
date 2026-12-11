@@ -24,8 +24,8 @@ public static class DeadlockBuild
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
         PlayerSettings.productName = "DEADLOCK";
-        PlayerSettings.defaultScreenWidth = 1200;
-        PlayerSettings.defaultScreenHeight = 800;
+        PlayerSettings.defaultScreenWidth = 1280;
+        PlayerSettings.defaultScreenHeight = 750;
         AssetDatabase.SaveAssets();
     }
 
@@ -41,4 +41,3 @@ public static class DeadlockBuild
             throw new InvalidOperationException($"Windows build result: {report.summary.result}");
     }
 }
-
