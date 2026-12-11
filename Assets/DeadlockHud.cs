@@ -110,7 +110,28 @@ public sealed partial class DeadlockView
         Rule(new Rect(MapLeft, MapBottom, MapWidth, 2), Edge);
     }
 
-    Vector2 MapPoint(float x, float y) => Project(World(x, y));
+    // World() returns lab-local coordinates, just like the sprites' localPosition.
+    Vector2 MapPoint(float x, float y) => Project(lab.transform.TransformPoint(World(x, y)));
+
+    static Color ZombieColor(int index) => Color.HSVToRGB(index * .21f + .18f, .48f, 1);
+
+    // Up to six actor tags and two interaction prompts can be visible at once.
+    readonly Rect[] placedLabels = new Rect[8];
+    int labelCount;
+
+    Rect PlaceLabel(Rect rect)
+    {
+        for (int i = 0; i < labelCount; ++i)
+        {
+            if (!rect.Overlaps(placedLabels[i])) continue;
+            float above = placedLabels[i].yMin - rect.height - 2;
+            if (above < 0) break;
+            rect.y = above;
+            i = -1; // Recheck earlier labels at the new position.
+        }
+        placedLabels[labelCount++] = rect;
+        return rect;
+    }
 
     Vector2 Project(Vector3 world)
     {
@@ -132,13 +153,13 @@ public sealed partial class DeadlockView
                     float glow = .16f + .07f * Mathf.Sin(Time.unscaledTime * 4);
                     Box(new Rect(generator.x - 45, generator.y - 23, 90, 46), new Color(1, .15f, .12f, glow), 20);
                 }
-                var nameplate = new Rect(generator.x - 57, generator.y - 45, 114, 20);
+                var nameplate = new Rect(generator.x - 57, generator.y + 15, 114, 20);
                 Box(nameplate, Ink, 4);
                 Label(nameplate, "GENERATOR", center, snapshot.phase == 3 ? Danger : Gold);
             }
             if (snapshot.tiles[i] != 5) continue;
-            Vector2 point = MapPoint(i % Native.Width + .5f, i / Native.Width - 1.05f) - origin;
-            var sign = new Rect(point.x - 27, point.y - 9, 54, 18);
+            Vector2 point = MapPoint(i % Native.Width + .5f, i / Native.Width + .5f) - origin;
+            var sign = new Rect(point.x - 27, point.y + 12, 54, 18);
             Box(sign, MapBackground, 4);
             Label(sign, "EXIT", center, sawOpen ? Mint : ClosedExit);
         }
@@ -164,15 +185,12 @@ public sealed partial class DeadlockView
                 Vector2 top = MapPoint(x, 0) - origin;
                 Rule(new Rect(top.x, top.y, 1, MapPoint(x, Native.Height).y - MapTop - top.y), grid);
             }
-        }
-        for (int i = 0; i < bodies.Length; ++i)
-        {
-            var actor = snapshot.actors[i];
-            Color marker = i < 2 ? (i == 0 ? Ice : Amber) : Color.HSVToRGB((i - 2) * .21f + .18f, .48f, 1);
-            if (debug && i >= 2)
+            // Draw every route before painting labels so dots cannot obscure text.
+            for (int z = 0; z < snapshot.pathCounts.Length; ++z)
             {
-                int route = (i - 2) * Native.Cells;
-                for (int j = 0; j < snapshot.pathCounts[i - 2]; ++j)
+                Color marker = ZombieColor(z);
+                int route = z * Native.Cells;
+                for (int j = 0; j < snapshot.pathCounts[z]; ++j)
                 {
                     int at = snapshot.paths[route + j];
                     Vector2 waypoint = MapPoint(at % Native.Width + .5f, at / Native.Width + .5f) - origin;
@@ -185,6 +203,13 @@ public sealed partial class DeadlockView
                     Box(new Rect(point.x - 5, point.y - 5, 10, 10), marker, 2);
                 }
             }
+        }
+
+        labelCount = 0;
+        for (int i = 0; i < bodies.Length; ++i)
+        {
+            var actor = snapshot.actors[i];
+            Color marker = i < 2 ? (i == 0 ? Ice : Amber) : ZombieColor(i - 2);
             if (!bodies[i].enabled || actor.escaped != 0 || actor.hp <= 0) continue;
             Bounds bounds = bodies[i].bounds;
             Vector2 head = Project(new Vector3(bounds.center.x, bounds.max.y, bounds.center.z)) - origin;
@@ -195,7 +220,7 @@ public sealed partial class DeadlockView
                 4 => "Patrol", 5 => "Search", _ => "?"
             });
             float width = debug && i >= 2 ? 92 : 28;
-            var tag = new Rect(head.x - width / 2, head.y - 20, width, 16);
+            var tag = PlaceLabel(new Rect(head.x - width / 2, head.y - 20, width, 16));
             Box(tag, Ink, 5);
             Label(tag, name, center, marker);
             Gauge(new Rect(head.x - 13, head.y - 5, 26, 5),
@@ -209,8 +234,8 @@ public sealed partial class DeadlockView
             if (hint != null)
             {
                 float hintWidth = center.CalcSize(new GUIContent(hint)).x + 12;
-                var label = new Rect(Mathf.Clamp(head.x - hintWidth / 2, 0, MapWidth - hintWidth),
-                    Mathf.Max(0, head.y - 43), hintWidth, 20);
+                var label = PlaceLabel(new Rect(Mathf.Clamp(head.x - hintWidth / 2, 0, MapWidth - hintWidth),
+                    Mathf.Max(0, head.y - 43), hintWidth, 20));
                 Box(label, Ink, 4);
                 Label(label, hint, center, Gold);
             }
