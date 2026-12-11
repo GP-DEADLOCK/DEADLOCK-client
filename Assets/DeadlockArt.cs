@@ -54,6 +54,7 @@ public sealed partial class DeadlockView
             mapCamera = cameraObject.GetComponent<Camera>();
         }
         mapCamera.orthographic = true;
+        mapCamera.aspect = MapWidth / MapHeight;
         mapCamera.orthographicSize = Native.Height * RowRatio / 2;
         mapCamera.transform.SetPositionAndRotation(new Vector3(Native.Width / 2f, -Native.Height * RowRatio / 2, -10), Quaternion.identity);
         mapCamera.backgroundColor = Ink;
