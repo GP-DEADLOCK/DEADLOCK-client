@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Tilemaps;
 
 public sealed class DeadlockView : MonoBehaviour
 {
@@ -17,6 +18,13 @@ public sealed class DeadlockView : MonoBehaviour
     Native.Snapshot snapshot;
     AudioSource audioSource;
     AudioClip click, success, impact;
+    Camera mapCamera;
+    Tilemap floorPlan;
+    Tile square;
+    Material floorMaterial;
+    Texture2D tileTexture;
+    Sprite tileSprite;
+    readonly int[] drawnTiles = new int[Native.Cells];
     string error, notice;
     float noticeUntil;
     bool active, debug, mounted;
@@ -36,6 +44,56 @@ public sealed class DeadlockView : MonoBehaviour
         click = Tone(480, .08f);
         success = Tone(760, .2f);
         impact = Tone(135, .12f);
+        CreateFloorPlan();
+    }
+
+    void CreateFloorPlan()
+    {
+        mapCamera = Camera.main;
+        if (mapCamera == null) return;
+        var shader = Shader.Find("Sprites/Default");
+        if (shader == null) return;
+        var grid = new GameObject("Laboratory Grid", typeof(Grid));
+        grid.transform.SetParent(transform, false);
+        grid.transform.localScale = new Vector3(1, .9f, 1);
+        var layer = new GameObject("Laboratory Tiles", typeof(Tilemap), typeof(TilemapRenderer));
+        layer.transform.SetParent(grid.transform, false);
+        floorPlan = layer.GetComponent<Tilemap>();
+        floorMaterial = new Material(shader);
+        layer.GetComponent<TilemapRenderer>().sharedMaterial = floorMaterial;
+        tileTexture = new Texture2D(1, 1);
+        tileTexture.SetPixel(0, 0, Color.white);
+        tileTexture.Apply();
+        tileSprite = Sprite.Create(tileTexture, new Rect(0, 0, 1, 1), new Vector2(.5f, .5f), 40f / 39f);
+        square = ScriptableObject.CreateInstance<Tile>();
+        square.sprite = tileSprite;
+        square.flags = TileFlags.None;
+        Array.Fill(drawnTiles, -1);
+        floorPlan.gameObject.SetActive(false);
+    }
+
+    void UpdateFloorPlan()
+    {
+        if (floorPlan == null) return;
+        float scale = Mathf.Min(Screen.width / 1200f, Screen.height / 800f);
+        if (scale <= 0) return;
+        mapCamera.pixelRect = new Rect((Screen.width - 1200 * scale) / 2 + 80 * scale,
+            (Screen.height - 800 * scale) / 2 + 156 * scale, 1040 * scale, 576 * scale);
+        mapCamera.transform.SetPositionAndRotation(new Vector3(13, -7.2f, -10), Quaternion.identity);
+        mapCamera.orthographic = true;
+        mapCamera.orthographicSize = 7.2f;
+        mapCamera.backgroundColor = Ink;
+        for (int i = 0; i < Native.Cells; ++i)
+        {
+            int tile = snapshot.tiles[i];
+            int key = tile == 5 && snapshot.progress >= 1 ? 10 : tile;
+            if (drawnTiles[i] == key) continue;
+            drawnTiles[i] = key;
+            var cell = new Vector3Int(i % Native.Width, -1 - i / Native.Width, 0);
+            floorPlan.SetTile(cell, square);
+            floorPlan.SetColor(cell, TileColor(key));
+        }
+        floorPlan.gameObject.SetActive(true);
     }
 
     static AudioClip Tone(float frequency, float duration)
@@ -64,10 +122,13 @@ public sealed class DeadlockView : MonoBehaviour
                 Native.GetGameSnapshot(out snapshot, SnapshotBytes) != 1)
                 throw new InvalidOperationException("The native game could not start.");
             active = true;
+            UpdateFloorPlan();
         }
         catch (Exception exception)
         {
             error = exception.Message;
+            active = false;
+            if (floorPlan != null) floorPlan.gameObject.SetActive(false);
             Release();
         }
     }
@@ -85,6 +146,7 @@ public sealed class DeadlockView : MonoBehaviour
                 Native.UpdateGame(Time.unscaledDeltaTime) != 1 ||
                 Native.GetGameSnapshot(out snapshot, SnapshotBytes) != 1)
                 throw new InvalidOperationException("Native tick failed.");
+            UpdateFloorPlan();
             int count;
             do
             {
@@ -149,6 +211,7 @@ public sealed class DeadlockView : MonoBehaviour
     {
         if (!active) return;
         active = false;
+        if (floorPlan != null) floorPlan.gameObject.SetActive(false);
         Release();
     }
     static void Release()
@@ -158,7 +221,14 @@ public sealed class DeadlockView : MonoBehaviour
         catch (EntryPointNotFoundException) { }
         catch (BadImageFormatException) { }
     }
-    void OnDestroy() => Stop();
+    void OnDestroy()
+    {
+        Stop();
+        if (floorMaterial != null) Destroy(floorMaterial);
+        if (square != null) Destroy(square);
+        if (tileSprite != null) Destroy(tileSprite);
+        if (tileTexture != null) Destroy(tileTexture);
+    }
     void OnApplicationQuit() => Stop();
 
     void OnGUI()
@@ -172,7 +242,14 @@ public sealed class DeadlockView : MonoBehaviour
         }
         float scale = Mathf.Min(Screen.width / 1200f, Screen.height / 800f);
         GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - 1200 * scale) / 2, (Screen.height - 800 * scale) / 2), Quaternion.identity, new Vector3(scale, scale, 1));
-        Box(new Rect(0, 0, 1200, 800), Ink);
+        if (active && floorPlan != null)
+        {
+            Box(new Rect(0, 0, 1200, 68), Ink);
+            Box(new Rect(0, 644, 1200, 156), Ink);
+            Box(new Rect(0, 68, 80, 576), Ink);
+            Box(new Rect(1120, 68, 80, 576), Ink);
+        }
+        else Box(new Rect(0, 0, 1200, 800), Ink);
         if (!active)
         {
             Label(342, 168, 620, 75, "DEADLOCK", heading, Ice);
@@ -219,26 +296,27 @@ public sealed class DeadlockView : MonoBehaviour
     }
 
     static Rect Tile(float x, float y, float size = 40) => new(80 + x * 40, 68 + y * 36, size, size * .9f);
+    static Color TileColor(int tile) => tile switch
+    {
+        1 => new Color(.29f,.37f,.42f),
+        2 => new Color(.48f,.34f,.24f),
+        3 => new Color(.25f,.23f,.21f),
+        4 => Amber,
+        5 => new Color(.60f,.20f,.24f),
+        6 => Ice,
+        7 => Amber,
+        8 => Mint,
+        9 => new Color(.79f,.43f,.18f),
+        10 => Mint,
+        _ => new Color(.09f,.14f,.17f)
+    };
     void DrawMap()
     {
         for (int i = 0; i < Native.Cells; ++i)
         {
             int tile = snapshot.tiles[i];
             Rect r = Tile(i % Native.Width, i / Native.Width, 39);
-            var color = tile switch
-            {
-                1 => new Color(.29f,.37f,.42f),
-                2 => new Color(.48f,.34f,.24f),
-                3 => new Color(.25f,.23f,.21f),
-                4 => Amber,
-                5 => snapshot.phase >= 4 ? Mint : new Color(.60f,.20f,.24f),
-                6 => Ice,
-                7 => Amber,
-                8 => Mint,
-                9 => new Color(.79f,.43f,.18f),
-                _ => new Color(.09f,.14f,.17f)
-            };
-            Box(r, color);
+            if (floorPlan == null) Box(r, TileColor(tile == 5 && snapshot.progress >= 1 ? 10 : tile));
             string tag = tile switch { 4 => "GEN", 5 => "EXIT", 6 => "AM", 7 => "BR", 8 => "+", 9 => "×", _ => "" };
             if (tag.Length > 0) Label(r.x, r.y, r.width, r.height, tag, center, Ink);
             if (tile == 2)
@@ -288,3 +366,4 @@ public sealed class DeadlockView : MonoBehaviour
         GUI.Label(new Rect(x, y, w, h), text, style);
     }
 }
+

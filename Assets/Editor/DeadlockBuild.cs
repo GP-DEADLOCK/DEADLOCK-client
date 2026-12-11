@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEditor.Build.Reporting;
@@ -32,9 +33,12 @@ public static class DeadlockBuild
     public static void BuildWindows()
     {
         if (AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath) == null) Prepare();
-        var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, "../player/DEADLOCK.exe",
+        var output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../player/DEADLOCK.exe"));
+        Directory.CreateDirectory(Path.GetDirectoryName(output));
+        var report = BuildPipeline.BuildPlayer(new[] { ScenePath }, output,
             BuildTarget.StandaloneWindows64, BuildOptions.None);
         if (report.summary.result != BuildResult.Succeeded)
             throw new InvalidOperationException($"Windows build result: {report.summary.result}");
     }
 }
+
