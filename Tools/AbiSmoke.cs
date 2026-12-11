@@ -1,0 +1,37 @@
+using System;
+using System.Runtime.InteropServices;
+
+static class AbiSmoke
+{
+    static void Require(bool condition, string test)
+    {
+        if (!condition) throw new InvalidOperationException(test);
+    }
+
+    public static int Main()
+    {
+        try
+        {
+            int bytes = Marshal.SizeOf<Native.Snapshot>();
+            Require(bytes == 8644 && Marshal.SizeOf<Native.Input>() == 16 &&
+                Marshal.SizeOf<Native.Actor>() == 44 && Marshal.SizeOf<Native.Event>() == 12, "ABI sizes");
+            Require(Native.InitializeGame(IntPtr.Zero, 0) == 1 && Native.StartGame(42) == 1, "start");
+            Require(Native.GetGameSnapshot(out var initial, bytes) == 1 && initial.workers == 6, "workers");
+            var a = new Native.Input { x = -1, held = 1 };
+            var b = new Native.Input { y = -1, held = 1 };
+            Require(Native.SubmitPlayerInput(0, in a) == 1 && Native.SubmitPlayerInput(1, in b) == 1, "both inputs");
+            Require(Native.UpdateGame(1f / 60) == 1, "tick");
+            Require(Native.GetGameSnapshot(out var next, bytes) == 1 &&
+                next.actors[0].x < initial.actors[0].x && next.actors[1].y < initial.actors[1].y, "round-trip coordinates");
+            var events = new Native.Event[20];
+            Require(Native.PollGameEvents(events, events.Length) == 2 &&
+                events[0].kind == 4 && events[0].actor == 0 &&
+                events[1].kind == 4 && events[1].actor == 1, "round-trip events and simultaneous fire");
+            Native.RequestStopGame();
+            Require(Native.GetGameSnapshot(out _, bytes) == 0, "shutdown");
+            Console.WriteLine("PASS C# P/Invoke: ABI, six workers, two inputs, coordinates, events and shutdown");
+            return 0;
+        }
+        finally { Native.ShutdownGame(); }
+    }
+}
