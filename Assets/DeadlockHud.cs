@@ -110,40 +110,98 @@ public sealed partial class DeadlockView
         Rule(new Rect(MapLeft, MapBottom, MapWidth, 2), Edge);
     }
 
-    static Vector2 MapPoint(float x, float y) => new(MapLeft + x * CellSize, MapTop + y * CellSize * RowRatio);
+    static readonly (float x, float y, string name)[] Rooms =
+    {
+        (7.5f, 2.6f, "LABORATORY"), (23.5f, 2.6f, "RESEARCH"),
+        (39.5f, 2.6f, "INFIRMARY"), (8.5f, 25.55f, "STORAGE"),
+        (39.5f, 25.55f, "POWER")
+    };
+
+    Vector2 MapPoint(float x, float y) => Project(World(x, y));
+
+    Vector2 Project(Vector3 world)
+    {
+        Vector3 pixel = mapCamera.WorldToScreenPoint(world);
+        return (new Vector2(pixel.x, Screen.height - pixel.y) - LayoutOffset) / LayoutScale;
+    }
+
     void WorldLabels()
     {
-        for (int i = 0; i < 6; ++i)
+        Vector2 origin = new(MapLeft, MapTop);
+        GUI.BeginGroup(new Rect(MapLeft, MapTop, MapWidth, MapHeight));
+        foreach (var room in Rooms)
         {
-            var actor = snapshot.actors[i];
-            if (actor.escaped != 0) continue;
-            var point = MapPoint(actor.x, actor.y);
-            Color marker = i < 2 ? (i == 0 ? Ice : Amber) : (actor.target == 0 ? Ice : Amber);
-            if (i >= 2)
+            Vector2 point = MapPoint(room.x, room.y) - origin;
+            var sign = new Rect(point.x - 64, point.y - 9, 128, 18);
+            Box(sign, new Color(.07f, .11f, .16f, .86f), 5);
+            Label(sign, room.name, center, Paper);
+        }
+        if (debug)
+        {
+            Vector2 first = MapPoint(0, 0) - origin;
+            Vector2 size = MapPoint(1, 1) - origin - first;
+            for (int i = 0; i < Native.Cells; ++i)
             {
-                if (debug)
-                    for (int j = 0; j < snapshot.pathCounts[i - 2]; ++j)
-                    {
-                        int at = snapshot.paths[(i - 2) * Native.Cells + j];
-                        var waypoint = MapPoint(at % Native.Width + .5f, at / Native.Width + .5f);
-                        Box(new Rect(waypoint.x - 3, waypoint.y - 3, 6, 6), new Color(marker.r, marker.g, marker.b, .7f), 3);
-                    }
-                Box(new Rect(point.x - 12, point.y + 10, 24, 5), marker, 3);
-                Gauge(new Rect(point.x - 11, point.y - 26, 22, 4), actor.hp / Mathf.Max(1, maxZombieHp[i - 2]), Mint);
+                int tile = snapshot.tiles[i];
+                if (tile == 0 || tile == 8 || (tile == 5 && sawOpen)) continue;
+                float x = first.x + size.x * (i % Native.Width), y = first.y + size.y * (i / Native.Width);
+                Box(new Rect(x, y, size.x, size.y), new Color(.92f, .25f, .28f, .21f));
             }
-            else
+            Color grid = new(1, 1, 1, .18f);
+            for (int y = 0; y <= Native.Height; ++y)
             {
-                var tag = new Rect(point.x - 14, point.y - 31, 28, 18);
-                Box(tag, Ink, 6);
-                Label(tag, $"P{i + 1}", center, marker);
-                if (NearbyFurniture(actor))
-                {
-                    var hint = new Rect(point.x + 18, point.y - 41, i == 0 ? 27 : 51, 19);
-                    Box(hint, Ink, 5);
-                    Label(hint, i == 0 ? "E" : "Num 2", center, Gold);
-                }
+                Vector2 left = MapPoint(0, y) - origin;
+                Rule(new Rect(left.x, left.y, MapPoint(Native.Width, y).x - MapLeft - left.x, 1), grid);
+            }
+            for (int x = 0; x <= Native.Width; ++x)
+            {
+                Vector2 top = MapPoint(x, 0) - origin;
+                Rule(new Rect(top.x, top.y, 1, MapPoint(x, Native.Height).y - MapTop - top.y), grid);
             }
         }
+        for (int i = 0; i < bodies.Length; ++i)
+        {
+            var actor = snapshot.actors[i];
+            Color marker = i < 2 ? (i == 0 ? Ice : Amber) : Color.HSVToRGB((i - 2) * .21f + .18f, .48f, 1);
+            if (debug && i >= 2)
+            {
+                int route = (i - 2) * Native.Cells;
+                for (int j = 0; j < snapshot.pathCounts[i - 2]; ++j)
+                {
+                    int at = snapshot.paths[route + j];
+                    Vector2 waypoint = MapPoint(at % Native.Width + .5f, at / Native.Width + .5f) - origin;
+                    Box(new Rect(waypoint.x - 2, waypoint.y - 2, 4, 4), marker, 2);
+                }
+                int goal = snapshot.paths[route + Native.Cells - 1] - 1;
+                if (goal >= 0)
+                {
+                    Vector2 point = MapPoint(goal % Native.Width + .5f, goal / Native.Width + .5f) - origin;
+                    Box(new Rect(point.x - 5, point.y - 5, 10, 10), marker, 2);
+                }
+            }
+            if (!bodies[i].enabled || actor.escaped != 0 || actor.hp <= 0) continue;
+            Bounds bounds = bodies[i].bounds;
+            Vector2 head = Project(new Vector3(bounds.center.x, bounds.max.y, bounds.center.z)) - origin;
+            string name = i < 2 ? $"P{i + 1}" : ((char)('A' + i - 2)).ToString();
+            if (debug && i >= 2) name += " " + (actor.ai switch
+            {
+                0 => "Chase", 1 => "Attack", 2 => "Blocked", 3 => "Stunned",
+                4 => "Patrol", 5 => "Search", _ => "?"
+            });
+            float width = debug && i >= 2 ? 92 : 28;
+            var tag = new Rect(head.x - width / 2, head.y - 20, width, 16);
+            Box(tag, Ink, 5);
+            Label(tag, name, center, marker);
+            Gauge(new Rect(head.x - 13, head.y - 5, 26, 5),
+                actor.hp / Mathf.Max(1f, i < 2 ? snapshot.maxHp : maxZombieHp[i - 2]), marker);
+            if (i < 2 && NearbyFurniture(actor))
+            {
+                var hint = new Rect(head.x + 17, head.y - 20, i == 0 ? 27 : 51, 19);
+                Box(hint, Ink, 5);
+                Label(hint, i == 0 ? "E" : "Num 2", center, Gold);
+            }
+        }
+        GUI.EndGroup();
     }
 
     bool NearbyFurniture(Native.Actor actor)
@@ -237,8 +295,9 @@ public sealed partial class DeadlockView
     {
         if (atlas == null) return;
         GUI.color = tint;
-        GUI.DrawTextureWithTexCoords(rect, atlas, new Rect((index % 8 * 128 + 1) / 1024f,
-            ((7 - index / 8) * 128 + 1) / 1024f, 126 / 1024f, 126 / 1024f), true);
+        Rect frame = AtlasRect(index);
+        GUI.DrawTextureWithTexCoords(rect, atlas, new Rect(frame.x / atlas.width,
+            frame.y / atlas.height, frame.width / atlas.width, frame.height / atlas.height), true);
         GUI.color = Color.white;
     }
 

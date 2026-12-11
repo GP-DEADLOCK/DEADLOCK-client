@@ -2,17 +2,57 @@
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-SIZE = 128
-INK = "#10121c"
-atlas = Image.new("RGBA", (SIZE * 8, SIZE * 8))
+SIZE = 256
+PADDING = 4
+PITCH = SIZE + PADDING * 2
+SUPERSAMPLE = 3
+INK = "#121a29"
+atlas = Image.new("RGBA", (PITCH * 8, PITCH * 8))
+
+
+class VectorDraw:
+    """Rasterize the 256-unit drawing on a supersampled canvas."""
+
+    def __init__(self, image):
+        self.draw = ImageDraw.Draw(image)
+
+    def shape(self, operation, points, **style):
+        coordinates = [tuple(round(v * SUPERSAMPLE) for v in point) for point in points]
+        if "width" in style:
+            style["width"] = round(style["width"] * SUPERSAMPLE)
+        operation(coordinates, **style)
+
+    def rounded_rectangle(self, bounds, radius, **style):
+        self.shape(self.draw.rounded_rectangle, [bounds[:2], bounds[2:]], radius=radius * SUPERSAMPLE, **style)
+
+    def ellipse(self, bounds, **style):
+        self.shape(self.draw.ellipse, [bounds[:2], bounds[2:]], **style)
+
+    def rectangle(self, bounds, **style):
+        self.shape(self.draw.rectangle, [bounds[:2], bounds[2:]], **style)
+
+    def line(self, points, **style):
+        self.shape(self.draw.line, points, **style)
+
+    def polygon(self, points, **style):
+        self.shape(self.draw.polygon, points, **style)
 
 
 def frame(index, draw):
-    img = Image.new("RGBA", (256, 256))
-    draw(ImageDraw.Draw(img))
-    atlas.paste(img.resize((SIZE, SIZE), Image.Resampling.LANCZOS),
-                (index % 8 * SIZE, index // 8 * SIZE))
-
+    img = Image.new("RGBA", (SIZE * SUPERSAMPLE, SIZE * SUPERSAMPLE))
+    draw(VectorDraw(img))
+    img = img.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+    x, y = index % 8 * PITCH + PADDING, index // 8 * PITCH + PADDING
+    atlas.paste(img, (x, y))
+    # Copy the frame boundary into its gutter for filtered edge samples.
+    for left, top, right, bottom, dx, dy in (
+        (0, 0, 1, SIZE, -PADDING, 0), (SIZE - 1, 0, SIZE, SIZE, SIZE, 0),
+        (0, 0, SIZE, 1, 0, -PADDING), (0, SIZE - 1, SIZE, SIZE, 0, SIZE),
+    ):
+        strip = img.crop((left, top, right, bottom))
+        width = PADDING if dx else SIZE
+        height = PADDING if dy else SIZE
+        atlas.paste(strip.resize((width, height), Image.Resampling.BILINEAR), (x + dx, y + dy))
 
 def box(d, bounds, radius, color, edge=INK, width=8):
     d.rounded_rectangle(bounds, radius, fill=color, outline=edge, width=width)
@@ -135,45 +175,57 @@ def laboratory_fixture(d, kind):
 
 
 def suit(d, player, facing, stride):
-    palette = [("#62c9ee", "#3293c3", "#bff9ff"), ("#ffa356", "#c8663e", "#ffe3aa")]
-    main, shade, shine = palette[player]
-    for x, lift in ((77, stride * 10), (144, -stride * 10)):
-        box(d, (x, 173+lift, x+39, 227+lift), 15, shade)
-    box(d, (51, 112, 205, 206), 42, shade)
-    box(d, (61, 108, 194, 190), 36, main)
-    for x in (45, 176):
-        box(d, (x, 127, x+36, 175), 16, main)
-    box(d, (42, 28, 214, 153), 55, main)
-    box(d, (56, 37, 197, 124), 41, shine, main, 4)
-    cx = {0: 126, 1: 150, 2: 104, 3: 126}[facing]
+    main, shade, light = (
+        ("#51c6de", "#25708d", "#a5f1ee"),
+        ("#ee9e5c", "#a54d42", "#ffd398"),
+    )[player]
+    cx = (128, 156, 100, 128)[facing]
+    # Pressure boots, utility backpack, and a separate high-collared jacket.
+    for x, lift in ((69, stride * 13), (143, -stride * 13)):
+        box(d, (x, 162 + lift, x + 45, 233 + lift), 19, "#313d55", width=9)
+        box(d, (x + 10, 199 + lift, x + 35, 219 + lift), 8, "#607a8f", edge=None)
+    pack = 37 if facing == 1 else 170
+    box(d, (pack, 91, pack + 51, 186), 19, shade, width=9)
+    box(d, (55, 106, 202, 208), 40, shade, width=10)
+    box(d, (65, 111, 192, 181), 34, main, edge=None)
+    for x in (40, 175):
+        box(d, (x, 130, x + 38, 180), 17, main, width=7)
+        line(d, [(x + 10, 164), (x + 28, 164)], light, 4)
+    box(d, (49, 24, 206, 144), 47, main, width=10)
+    box(d, (62, 34, 193, 106), 34, light, edge=None)
     if facing != 3:
-        box(d, (cx-49, 55, cx+49, 121), 26, "#2c5978")
-        box(d, (cx-39, 62, cx+39, 100), 17, "#76bfda", "#467f9d", 4)
-        line(d, [(cx-29, 81), (cx-8, 70), (cx+13, 70)], "#e1fcff", 6)
-        ellipse(d, (cx-15, 93, cx-5, 104), "#172b47", width=2)
-        ellipse(d, (cx+9, 93, cx+19, 104), "#172b47", width=2)
+        box(d, (cx - 42, 49, cx + 42, 119), 25, "#233f5b", width=8)
+        box(d, (cx - 33, 59, cx + 33, 88), 14, "#6eb5c6", edge=None)
+        line(d, [(cx - 22, 76), (cx - 10, 66), (cx + 9, 66)], "#d9fff9", 6)
+        for eye in (-14, 12):
+            ellipse(d, (cx + eye, 87, cx + eye + 7, 99), "#def9ec", edge=None)
     else:
-        box(d, (86, 55, 170, 114), 17, shade)
-        for y in (71, 90):
-            line(d, [(101, y), (155, y)], shine, 6)
-    box(d, (105, 160, 151, 179), 7, shine, width=4)
+        box(d, (89, 51, 167, 112), 15, shade, width=7)
+        for y in (69, 89):
+            line(d, [(103, y), (152, y)], light, 6)
+    box(d, (102, 153, 154, 183), 10, "#26364b", width=5)
+    ellipse(d, (116, 159, 137, 177), light, edge=None)
+    line(d, [(126, 162), (126, 174)], shade, 4)
 
 
 def zombie(d, stride, attack):
-    for x, lift in ((76, stride * 12), (145, -stride * 12)):
-        box(d, (x, 161+lift, x+38, 228+lift), 16, "#645b79")
-    d.polygon([(55, 112), (201, 111), (207, 181), (181, 206), (155, 190),
-               (129, 208), (104, 191), (78, 203), (53, 185)], fill="#d1c6bb", outline=INK, width=8)
-    line(d, [(124, 128), (121, 172), (145, 188)], "#e09b86", 9)
-    for x, shift in ((40, -attack*11), (177, attack*11)):
-        box(d, (x+shift, 122, x+41+shift, 164), 15, "#83b282")
-    ellipse(d, (42, 28, 213, 145), "#81b47f")
-    ellipse(d, (46, 32, 199, 120), "#add092", "#80b279", 5)
-    line(d, [(99, 38), (95, 62), (114, 68)], "#66537b", 7)
-    ellipse(d, (78, 72, 107, 97), "#f5d1a0", width=5)
-    ellipse(d, (144, 67, 168, 94), "#f2dbb1", width=5)
-    ellipse(d, (115, 103, 159, 127+attack*8), "#594254", width=5)
-    box(d, (124, 105, 136, 118), 3, "#f2dfbd", width=2)
+    for x, lift in ((70, stride * 12), (145, -stride * 12)):
+        box(d, (x, 166 + lift, x + 43, 232 + lift), 17, "#514762", width=9)
+        line(d, [(x + 10, 212 + lift), (x + 32, 212 + lift)], "#847086", 5)
+    box(d, (53, 105, 202, 204), 39, "#bca59e", width=10)
+    box(d, (63, 111, 190, 165), 27, "#e0cfc1", edge=None)
+    line(d, [(104, 139), (119, 165), (113, 186)], "#8e5867", 8)
+    for x, shift in ((35, -attack * 14), (177, attack * 14)):
+        box(d, (x + shift, 127, x + 46 + shift, 171), 16, "#81a77d", width=8)
+    ellipse(d, (45, 22, 209, 147), "#73a278", width=10)
+    ellipse(d, (57, 31, 195, 116), "#adcc8d", edge=None)
+    line(d, [(96, 40), (89, 58), (112, 70)], "#664a69", 7)
+    ellipse(d, (76, 74, 113, 107), "#fbd19a", width=6)
+    ellipse(d, (145, 64, 177, 94), "#fff0bd", width=6)
+    ellipse(d, (94, 83, 101, 96), "#372c42", edge=None)
+    ellipse(d, (159, 72, 166, 84), "#372c42", edge=None)
+    box(d, (119, 101, 173, 130 + attack * 9), 12, "#543a50", width=6)
+    box(d, (128, 106, 141, 118), 4, "#fff0ce", edge=None)
 
 
 def effect(d, kind):
