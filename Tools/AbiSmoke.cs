@@ -39,9 +39,23 @@ static class AbiSmoke
             Require(Native.PollGameEvents(events, events.Length) == 2 &&
                 events[0].kind == 4 && events[0].actor == 0 &&
                 events[1].kind == 4 && events[1].actor == 1, "round-trip events and simultaneous fire");
+            Require(initial.interactTiles.Length == 2 && initial.generatorNearby.Length == 2 &&
+                initial.searchProgress.Length == 2 && initial.fusesMounted == 0, "interaction fields ABI");
+            a = new Native.Input { pressed = 8 };
+            Require(Native.SubmitPlayerInput(0, in a) == 1 && Native.UpdateGame(1f / 60) == 1, "build tick");
+            Require(Native.GetGameSnapshot(out var placed, bytes) == 1 &&
+                placed.interactTiles[0] >= 0 && placed.tiles[placed.interactTiles[0]] == 9 &&
+                placed.actors[0].barriers == 1, "native barrier target and inventory");
+            a = new Native.Input { pressed = 2 };
+            Require(Native.SubmitPlayerInput(0, in a) == 1 && Native.UpdateGame(1f / 60) == 1, "recover tick");
+            Require(Native.GetGameSnapshot(out var recovered, bytes) == 1 &&
+                recovered.tiles[placed.interactTiles[0]] == 0 && recovered.actors[0].barriers == 2 &&
+                recovered.mapVersion == placed.mapVersion + 1, "recovered state ABI");
+            Require(Native.PollGameEvents(events, events.Length) == 2 && events[1].kind == 12 &&
+                events[1].actor == 0 && events[1].value == placed.interactTiles[0], "recovery event ABI");
             Native.RequestStopGame();
             Require(Native.GetGameSnapshot(out _, bytes) == 0, "shutdown");
-            Console.WriteLine("PASS C# P/Invoke: ABI, six workers, two inputs, coordinates, events and shutdown");
+            Console.WriteLine("PASS C# P/Invoke: ABI, six workers, two inputs, coordinates, recovery and shutdown");
             return 0;
         }
         finally { Native.ShutdownGame(); }

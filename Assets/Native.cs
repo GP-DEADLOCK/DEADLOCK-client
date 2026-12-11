@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 internal static class Native
 {
-    internal const int Width = 48, Height = 36, Cells = Width * Height, SnapshotSize = 41796;
+    internal const int Width = 48, Height = 36, Cells = Width * Height, SnapshotSize = 41824;
     private const string Library = "Deadlock";
     [StructLayout(LayoutKind.Sequential)]
     internal struct Input { public int x, y, held, pressed; }
@@ -22,6 +22,10 @@ internal static class Native
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4)] public int[] pathCounts;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4 * Cells)] public int[] paths;
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = Cells)] public int[] appearance;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2)] public int[] interactTiles;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2)] public int[] generatorNearby;
+        public int fusesMounted;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 2)] public float[] searchProgress;
     }
     [StructLayout(LayoutKind.Sequential)]
     internal struct Event { public int kind, actor, value; }

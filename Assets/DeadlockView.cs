@@ -16,10 +16,14 @@ public sealed partial class DeadlockView : MonoBehaviour
     readonly Color[] flashColor = new Color[6];
     Native.Snapshot snapshot;
     AudioSource audioSource;
-    AudioClip click, success, impact;
+    AudioClip click, success, impact, heartbeat, alarm, countdown;
+    AudioSource emergency;
+    readonly float[] threat = new float[2];
+    float nextHeartbeat;
+    int previousSecond;
     string error, notice;
     float noticeUntil;
-    bool active, debug, mounted;
+    bool active, debug;
 
     [SerializeField] int fixedSeed = -1;
 
@@ -36,6 +40,13 @@ public sealed partial class DeadlockView : MonoBehaviour
         click = Tone(480, .08f);
         success = Tone(760, .2f);
         impact = Tone(135, .12f);
+        heartbeat = Tone(57, .19f);
+        alarm = Tone(260, .5f);
+        countdown = Tone(590, .12f);
+        emergency = gameObject.AddComponent<AudioSource>();
+        emergency.clip = alarm;
+        emergency.loop = true;
+        emergency.volume = .26f;
         InitializeArt();
     }
 
@@ -54,7 +65,9 @@ public sealed partial class DeadlockView : MonoBehaviour
     {
         Stop();
         error = notice = null;
-        mounted = false;
+        previousSecond = int.MaxValue;
+        nextHeartbeat = 0;
+        Array.Clear(threat, 0, threat.Length);
         Array.Clear(flashUntil, 0, flashUntil.Length);
         ResetArt();
         try
@@ -96,6 +109,7 @@ public sealed partial class DeadlockView : MonoBehaviour
                 count = Native.PollGameEvents(events, events.Length);
                 for (int i = 0; i < count; ++i) Display(events[i]);
             } while (count == events.Length);
+            UpdateWarnings();
             RefreshArt();
         }
         catch (Exception exception)
@@ -103,6 +117,40 @@ public sealed partial class DeadlockView : MonoBehaviour
             error = exception.Message;
             Stop();
         }
+    }
+
+    void UpdateWarnings()
+    {
+        if (snapshot.phase == 3)
+        {
+            if (!emergency.isPlaying) emergency.Play();
+        }
+        else if (emergency.isPlaying) emergency.Stop();
+
+        Array.Clear(threat, 0, threat.Length);
+        if (snapshot.phase >= 5) return;
+        for (int i = 0; i < 2; ++i)
+        {
+            var player = snapshot.actors[i];
+            if (player.escaped != 0) continue;
+            for (int j = 2; j < 6; ++j)
+            {
+                var zombie = snapshot.actors[j];
+                if (zombie.ai == 3 || zombie.ai == 4) continue;
+                float distance = Vector2.Distance(new(player.x, player.y), new(zombie.x, zombie.y));
+                threat[i] += Mathf.Clamp01(1 - distance / 5f);
+            }
+        }
+        float intensity = Mathf.Clamp01(Mathf.Max(threat[0], threat[1]));
+        if (intensity > 0 && Time.unscaledTime >= nextHeartbeat)
+        {
+            audioSource.PlayOneShot(heartbeat, .3f + .45f * intensity);
+            nextHeartbeat = Time.unscaledTime + Mathf.Lerp(1.05f, .38f, intensity);
+        }
+        int second = Mathf.CeilToInt(snapshot.remaining);
+        if (second != previousSecond && (second == 30 || second is > 0 and <= 10))
+            audioSource.PlayOneShot(countdown, .65f);
+        previousSecond = second;
     }
 
     static Native.Input Read(Keyboard k, bool second)
@@ -122,19 +170,20 @@ public sealed partial class DeadlockView : MonoBehaviour
 
     void Display(Native.Event e)
     {
-        if (e.kind == 11) mounted = true;
+
         AnimateEvent(e);
         string player = e.actor < 0 ? "" : $"P{e.actor + 1}  ";
         string message = e.kind switch
         {
             1 => player + "Fuse recovered",
             2 => player + "Furniture is empty",
-            3 => "Power restored. Exit unlocked.",
+            3 => "Power restored! Escape now!",
             6 => player + "Health restored",
             7 => player + "Supplies collected",
             8 => player + "Reached safety",
             9 => player + "Barricade placed",
             11 => "Fuses mounted. Interact again and hold to power up.",
+            12 => player + "Barricade recovered",
             _ => null
         };
         if (message != null)
@@ -156,6 +205,8 @@ public sealed partial class DeadlockView : MonoBehaviour
     {
         if (!active) return;
         active = false;
+        emergency.Stop();
+        audioSource.Stop();
         SetArtVisible(false);
         Release();
     }

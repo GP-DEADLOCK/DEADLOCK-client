@@ -98,7 +98,7 @@ public sealed partial class DeadlockView
         Plate(new Rect(16, 8, 1248, 48), Panel, 11);
         Label(new Rect(32, 8, 216, 48), "DEADLOCK", title, Paper);
         int remaining = Mathf.CeilToInt(snapshot.remaining);
-        Label(new Rect(249, 8, 104, 48), $"{remaining / 60:00}:{remaining % 60:00}", title, remaining < 30 ? Danger : Gold);
+        Label(new Rect(249, 8, 104, 48), $"{remaining / 60:00}:{remaining % 60:00}", title, remaining <= 30 ? Danger : Gold);
         Label(new Rect(367, 8, 100, 48), $"FUSE {snapshot.fuses}/{snapshot.required}", caption, Paper);
         for (int i = 0; i < Mathf.Min(snapshot.required, 6); ++i)
             Icon(51, new Rect(463 + i * 31, 13, 34, 34), i < snapshot.fuses ? Color.white : new Color(.42f, .48f, .57f, .58f));
@@ -124,12 +124,23 @@ public sealed partial class DeadlockView
         GUI.BeginGroup(new Rect(MapLeft, MapTop, MapWidth, MapHeight));
         for (int i = 0; i < Native.Cells; ++i)
         {
+            if (snapshot.tiles[i] == 4 && (i == 0 || snapshot.tiles[i - 1] != 4))
+            {
+                Vector2 generator = MapPoint(i % Native.Width + 1, i / Native.Width + .5f) - origin;
+                if (snapshot.phase == 3)
+                {
+                    float glow = .16f + .07f * Mathf.Sin(Time.unscaledTime * 4);
+                    Box(new Rect(generator.x - 45, generator.y - 23, 90, 46), new Color(1, .15f, .12f, glow), 20);
+                }
+                var nameplate = new Rect(generator.x - 57, generator.y - 45, 114, 20);
+                Box(nameplate, Ink, 4);
+                Label(nameplate, "GENERATOR", center, snapshot.phase == 3 ? Danger : Gold);
+            }
             if (snapshot.tiles[i] != 5) continue;
             Vector2 point = MapPoint(i % Native.Width + .5f, i / Native.Width - 1.05f) - origin;
             var sign = new Rect(point.x - 27, point.y - 9, 54, 18);
             Box(sign, MapBackground, 4);
             Label(sign, "EXIT", center, sawOpen ? Mint : ClosedExit);
-            break;
         }
         if (debug)
         {
@@ -189,27 +200,48 @@ public sealed partial class DeadlockView
             Label(tag, name, center, marker);
             Gauge(new Rect(head.x - 13, head.y - 5, 26, 5),
                 actor.hp / Mathf.Max(1f, i < 2 ? snapshot.maxHp : maxZombieHp[i - 2]), marker);
-            if (i < 2 && NearbyFurniture(actor))
+            if (i >= 2 || snapshot.phase >= 5) continue;
+            Vector2 feet = MapPoint(actor.x, actor.y) - origin;
+            if (threat[i] > 0)
+                Box(new Rect(feet.x - 17, feet.y - 7, 34, 14),
+                    new Color(1, .12f, .1f, .11f + .14f * Mathf.Clamp01(threat[i])), 7);
+            string hint = InteractionHint(i);
+            if (hint != null)
             {
-                var hint = new Rect(head.x + 17, head.y - 20, i == 0 ? 27 : 51, 19);
-                Box(hint, Ink, 5);
-                Label(hint, i == 0 ? "E" : "Num 2", center, Gold);
+                float hintWidth = center.CalcSize(new GUIContent(hint)).x + 12;
+                var label = new Rect(Mathf.Clamp(head.x - hintWidth / 2, 0, MapWidth - hintWidth),
+                    Mathf.Max(0, head.y - 43), hintWidth, 20);
+                Box(label, Ink, 4);
+                Label(label, hint, center, Gold);
             }
+            if (snapshot.searchProgress[i] > 0)
+                Gauge(new Rect(head.x - 20, head.y - 26, 40, 5), snapshot.searchProgress[i], Gold);
         }
         GUI.EndGroup();
     }
 
-    bool NearbyFurniture(Native.Actor actor)
+    static string InteractKey(int player) => player == 0 ? "E" : "Num 2";
+
+    string InteractionHint(int player)
     {
-        int column = Mathf.FloorToInt(actor.x), row = Mathf.FloorToInt(actor.y);
-        for (int y = Mathf.Max(row - 1, 0); y <= Mathf.Min(row + 1, Native.Height - 1); ++y)
-            for (int x = Mathf.Max(column - 1, 0); x <= Mathf.Min(column + 1, Native.Width - 1); ++x)
-            {
-                if (snapshot.tiles[y * Native.Width + x] != 2) continue;
-                if ((new Vector2(x + .5f - actor.x, y + .5f - actor.y)).sqrMagnitude < 1.55f)
-                    return true;
-            }
-        return false;
+        string key = InteractKey(player);
+        if (snapshot.phase == 3 && snapshot.operatorId == player) return $"Hold {key} to restore power";
+        int at = snapshot.interactTiles[player];
+        if (at < 0) return null;
+        return snapshot.tiles[at] switch
+        {
+            2 => $"Hold {key} to search",
+            6 => $"{key}  Collect ammo",
+            7 => $"{key}  Collect barricade",
+            9 => $"{key}  Recover barricade",
+            4 when snapshot.phase == 4 => "Power restored! Escape now!",
+            4 when snapshot.phase == 3 => $"P{snapshot.operatorId + 1} restoring power",
+            4 when snapshot.fuses < snapshot.required => $"Need {snapshot.required} fuses",
+            4 when snapshot.generatorNearby[1 - player] == 0 => "Both players required",
+            4 when snapshot.fusesMounted == 0 => $"Press {key} to mount fuses",
+            4 => $"Hold {key} to restore power",
+            _ => null
+        };
     }
 
     void BarBottom()
@@ -221,9 +253,9 @@ public sealed partial class DeadlockView
         string objective = snapshot.phase switch
         {
             1 => "Search furniture marked with gold sparks.",
-            2 => mounted ? "Interact again, then hold to restore power." : "Both players: approach the generator and mount the fuses.",
-            3 => $"P{snapshot.operatorId + 1}: Hold interact to power the lab.",
-            4 => "Green exit unlocked. Both players must get out.",
+            2 => snapshot.fusesMounted != 0 ? "Interact again, then hold to restore power." : "Both players: approach the generator and mount the fuses.",
+            3 => $"P{snapshot.operatorId + 1}  Hold {InteractKey(snapshot.operatorId)}     |     P{2 - snapshot.operatorId}  Zombie target",
+            4 => "Power restored! Escape now!",
             _ => ""
         };
         Label(new Rect(371, top + 8, 545, 28), objective, caption, Paper);
@@ -236,7 +268,7 @@ public sealed partial class DeadlockView
             Label(new Rect(371, top + 40, 545, 27), $"Shared stock    Ammo {snapshot.ammoStock}    Barricades {snapshot.barrierStock}", caption, Muted);
         if (Time.unscaledTime < noticeIconUntil && Time.unscaledTime < noticeUntil)
         {
-            int icon = lastNoticeKind switch { 1 or 11 => 51, 3 => 10, 6 => 13, 7 => 11, 8 => 19, 9 => 14, _ => 8 };
+            int icon = lastNoticeKind switch { 1 or 11 => 51, 3 => 10, 6 => 13, 7 => 11, 8 => 19, 9 or 12 => 14, _ => 8 };
             Icon(icon, new Rect(370, top + 72, 30, 30), Color.white);
             Label(new Rect(407, top + 72, 509, 30), notice, caption, lastNoticeKind == 2 ? Muted : Mint);
         }

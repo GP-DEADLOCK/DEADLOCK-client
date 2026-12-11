@@ -325,7 +325,7 @@ public sealed partial class DeadlockView
             openedAt = Time.unscaledTime;
         }
         if (e.kind == 4 && e.actor >= 0 && e.actor < 2) fireUntil[e.actor] = Time.unscaledTime + .15f;
-        if (e.kind == 1 || e.kind == 2 || e.kind == 3 || e.kind == 6 || e.kind == 7 || e.kind == 8 || e.kind == 9 || e.kind == 11)
+        if (e.kind == 1 || e.kind == 2 || e.kind == 3 || e.kind == 6 || e.kind == 7 || e.kind == 8 || e.kind == 9 || e.kind == 11 || e.kind == 12)
         {
             lastNoticeKind = e.kind;
             noticeIconUntil = Time.unscaledTime + 3;
